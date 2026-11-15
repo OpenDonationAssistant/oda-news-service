@@ -70,3 +70,12 @@ Module quirks:
 - Tests actually run inside the Sonar step (`mvn verify ... sonar`); the later `clean package` step is `-DskipTests`.
 - `Dockerfile` copies only the native binary `target/oda-news-service` — it only builds under `-Dpackaging=native-image`.
 - Latent gap: `aot-${packaging}.properties` is referenced but only `aot-jar.properties` exists (native build runs without its AOT config).
+
+## Native image
+
+- `mvn clean package -Dpackaging=native-image` is what the release pipeline runs; it produces `target/oda-news-service`. The Micronaut 5.2.6 parent wires in `org.graalvm.buildtools:native-maven-plugin` plus the GraalVM **reachability-metadata repository**, and CI installs Oracle GraalVM for JDK 25 (`25.0.4` as of Nov 2026).
+- After the Micronaut 5.0.2 → 5.2.6 bump the native build aborted twice during analysis (the two are racy — analysis ordering decides which one shows first, so fixing only one just exposes the other):
+  - `VMError$HostedError: Bulk queries can only be set with 'name' which does not allow run-time conditions` — `SerializationFeature.registerForDeserialization` → `registerAllRecordComponentsQuery` gets a `typeReached` (runtime-checked) condition from the metadata repository and GraalVM 25.0 rejects that. It surfaces while the class-initializer simulation is parsing `org.jgroups.util.Util.<clinit>` (JGroups arrives via Infinispan), so that class is incidental, not the cause.
+  - `An object of type 'ch.qos.logback.classic.Logger' was found in the image heap` — Netty ships `--initialize-at-build-time=io.netty` in its `native-image.properties` and stores logback loggers in static fields (`ResourceLeakDetector#logger`, constant-folded into `AbstractByteBufAllocator`), while logback itself is initialized at run time.
+- The `native-maven-plugin` block in `pom.xml` therefore adds three build args: `-H:+UnlockExperimentalVMOptions`, `-H:+TreatAllTypeReachableConditionsAsTypeReached` and `--initialize-at-run-time=io.netty`. Don't remove them without re-running the native build — the failure is not visible in `mvn test`.
+- The bulk-queries error is a GraalVM 25.0 bug (the reflection registration model was rewritten upstream in the 25.2+ line); if the reusable workflow starts pinning a newer GraalVM, re-check whether the first two args are still needed.
