@@ -215,6 +215,27 @@
           <configFile>aot-${packaging}.properties</configFile>
         </configuration>
       </plugin>
+      <!--
+        Native-image workarounds: see the "Native image" section of AGENTS.md for the full story.
+        1) initialize-at-run-time=io.netty: Netty is initialized at build time and creates logback
+           Logger objects in static fields (io.netty.util.ResourceLeakDetector#logger, constant-folded
+           into AbstractByteBufAllocator), which fails because logback is initialized at run time
+           ("An object of type 'ch.qos.logback.classic.Logger' was found in the image heap").
+        2) TreatAllTypeReachableConditionsAsTypeReached: conditional (typeReached) serialization entries
+           from the reachability-metadata repository abort the class-initializer simulation with
+           "Bulk queries can only be set with 'name' which does not allow run-time conditions".
+      -->
+      <plugin>
+        <groupId>org.graalvm.buildtools</groupId>
+        <artifactId>native-maven-plugin</artifactId>
+        <configuration>
+          <buildArgs combine.self="append">
+            <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+            <buildArg>-H:+TreatAllTypeReachableConditionsAsTypeReached</buildArg>
+            <buildArg>--initialize-at-run-time=io.netty</buildArg>
+          </buildArgs>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
