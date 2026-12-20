@@ -2,7 +2,7 @@ package io.github.opendonationassistant.warning.commands;
 
 import io.github.opendonationassistant.commons.logging.ODALogger;
 import io.github.opendonationassistant.commons.micronaut.BaseController;
-import io.github.opendonationassistant.events.HasRecipientId;
+import io.github.opendonationassistant.events.news.AddedWarningEvent;
 import io.github.opendonationassistant.rabbit.RabbitClient;
 import io.github.opendonationassistant.warning.repository.WarningData;
 import io.micronaut.http.HttpResponse;
@@ -120,10 +120,6 @@ public class WarningCommandsController extends BaseController {
     }
     return HttpResponse.ok();
   }
-
-  @Serdeable
-  public static record AddedWarningEvent(String recipientId, String message)
-    implements HasRecipientId {}
 
   @Serdeable
   public static record AddWarningCommand(
